@@ -1,0 +1,217 @@
+"""File/folder open/save dialogs and message boxes for Linux using zenity.
+
+Requires zenity (GTK dialog tool, `apt install zenity` on Debian/Ubuntu).
+Every function raises RuntimeError when the zenity process cannot start.
+
+Import:
+    import dialog_linux as dialog   # Linux only
+
+The filter parameter is accepted but not passed to zenity (it has no
+pattern-based filter that maps cleanly to the flat list format).
+"""
+
+import mem
+from posix_const import *
+
+# ---------------------------------------------------------------- extern ----
+
+@extern("C", dll="libc.so.6", name="calloc")
+def _calloc(n: int, size: int) -> int:
+    pass
+
+@extern("C", dll="libc.so.6", name="free")
+def _free(p: int) -> None:
+    pass
+
+@extern("C", dll="libc.so.6", name="popen")
+def _popen(cmd: int, mode: int) -> int:
+    pass
+
+@extern("C", dll="libc.so.6", name="pclose")
+def _pclose(stream: int) -> i32:
+    pass
+
+@extern("C", dll="libc.so.6", name="fgets")
+def _fgets(buf: int, size: i32, stream: int) -> int:
+    pass
+
+# ---------------------------------------------------------------- helpers ---
+
+def _cstr(s: str) -> int:
+    """NUL-terminated UTF-8 of s in a libc block.  Free with _free."""
+    units: list[u8] = s.encode_utf8z()   # includes trailing NUL
+    n: int = len(units)
+    block: int = _calloc(1, n + 1)
+    for i in range(n):
+        mem.write_u8(block + i, int(units[i]))
+    return block
+
+
+def _cmode() -> int:
+    """Constant "r" C string."""
+    block: int = _calloc(1, 2)
+    mem.write_u8(block, 114)   # 'r'
+    mem.write_u8(block + 1, 0)
+    return block
+
+
+def _shq(s: str) -> str:
+    """Single-quote s for a POSIX shell argument."""
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def _run(cmd: str) -> list[str]:
+    """Run cmd through popen; return lines stripped of trailing newline.
+    Raises RuntimeError when popen fails."""
+    cmd_c: int = _cstr(cmd)
+    mode_c: int = _cmode()
+    fp: int = _popen(cmd_c, mode_c)
+    _free(cmd_c)
+    _free(mode_c)
+    if fp == 0:
+        raise RuntimeError("dialog_linux: popen failed for: " + cmd)
+    lines: list[str] = []
+    buf: int = _calloc(1, 4096)
+    more: bool = True
+    while more:
+        got: int = _fgets(buf, i32(4096), fp)
+        if got == 0:
+            more = False
+        else:
+            # Build Tigr str from raw UTF-8 bytes, handling multi-byte sequences.
+            raw: list[int] = []
+            k: int = 0
+            while k < 4094:
+                b: int = mem.read_u8(buf + k)
+                if b == 0:
+                    break
+                raw.append(b)
+                k += 1
+            s: str = _decode_utf8(raw)
+            # Strip trailing \r\n
+            while len(s) > 0 and (s[len(s) - 1] == "\n" or s[len(s) - 1] == "\r"):
+                s = s[0:len(s) - 1]
+            if len(s) > 0:
+                lines.append(s)
+    _free(buf)
+    _pclose(fp)
+    return lines
+
+
+def _run_exit(cmd: str) -> bool:
+    """Run cmd; return True when it exits with code 0."""
+    cmd_c: int = _cstr(cmd)
+    mode_c: int = _cmode()
+    fp: int = _popen(cmd_c, mode_c)
+    _free(cmd_c)
+    _free(mode_c)
+    if fp == 0:
+        return False
+    status: i32 = _pclose(fp)
+    # pclose returns waitpid status; WEXITSTATUS = (status >> 8) & 0xff
+    exit_code: int = (int(status) >> 8) & 255
+    return exit_code == 0
+
+
+def _decode_utf8(b: list[int]) -> str:
+    """Decode UTF-8 bytes to a Tigr str; bad sequences become U+FFFD."""
+    out: list[str] = []
+    n: int = len(b)
+    i: int = 0
+    while i < n:
+        c: int = b[i]
+        if c < 128:
+            out.append(chr(c))
+            i += 1
+        elif c >= 194 and c <= 223 and i + 1 < n:
+            cp: int = ((c & 31) << 6) | (b[i + 1] & 63)
+            out.append(chr(cp))
+            i += 2
+        elif c >= 224 and c <= 239 and i + 2 < n:
+            cp2: int = ((c & 15) << 12) | ((b[i + 1] & 63) << 6) | (b[i + 2] & 63)
+            out.append(chr(cp2))
+            i += 3
+        elif c >= 240 and c <= 247 and i + 3 < n:
+            cp3: int = ((c & 7) << 18) | ((b[i + 1] & 63) << 12) | ((b[i + 2] & 63) << 6) | (b[i + 3] & 63)
+            out.append(chr(cp3))
+            i += 4
+        else:
+            out.append(chr(65533))   # U+FFFD replacement character
+            i += 1
+    return "".join(out)
+
+
+# ---------------------------------------------------------------- public API -
+
+def open_file(title: str = "Open", filter: list[str] = []) -> str:
+    """Show a file-open dialog (zenity); return the path or "" on cancel."""
+    cmd: str = "zenity --file-selection --title " + _shq(title) + " 2>/dev/null"
+    lines: list[str] = _run(cmd)
+    if len(lines) > 0:
+        return lines[0]
+    return ""
+
+
+def open_files(title: str = "Open", filter: list[str] = []) -> list[str]:
+    """Show a multiselect file-open dialog (zenity); return paths or [] on cancel."""
+    cmd: str = ("zenity --file-selection --multiple"
+                + " --separator '\n'"
+                + " --title " + _shq(title)
+                + " 2>/dev/null")
+    return _run(cmd)
+
+
+def save_file(title: str = "Save", default_ext: str = "", filter: list[str] = []) -> str:
+    """Show a save-file dialog (zenity); return the path or "" on cancel."""
+    cmd: str = ("zenity --file-selection --save --confirm-overwrite"
+                + " --title " + _shq(title)
+                + " 2>/dev/null")
+    lines: list[str] = _run(cmd)
+    if len(lines) > 0:
+        return lines[0]
+    return ""
+
+
+def open_folder(title: str = "Select Folder") -> str:
+    """Show a folder-picker dialog (zenity); return the path or "" on cancel."""
+    cmd: str = ("zenity --file-selection --directory"
+                + " --title " + _shq(title)
+                + " 2>/dev/null")
+    lines: list[str] = _run(cmd)
+    if len(lines) > 0:
+        return lines[0]
+    return ""
+
+
+def message(title: str, text: str, level: str = "info") -> str:
+    """Show a message box (zenity); return "ok" or "cancel" for question level.
+
+    level: "info", "warning", "error", "question"
+    """
+    kind: str = "--info"
+    if level == "warning":
+        kind = "--warning"
+    elif level == "error":
+        kind = "--error"
+    elif level == "question":
+        kind = "--question"
+    cmd: str = ("zenity " + kind
+                + " --title " + _shq(title)
+                + " --text " + _shq(text)
+                + " 2>/dev/null")
+    if level == "question":
+        ok: bool = _run_exit(cmd)
+        if ok:
+            return "yes"
+        return "no"
+    _run(cmd)
+    return "ok"
+
+
+def confirm(title: str, text: str) -> bool:
+    """Show a question dialog (zenity); return True when confirmed."""
+    cmd: str = ("zenity --question"
+                + " --title " + _shq(title)
+                + " --text " + _shq(text)
+                + " 2>/dev/null")
+    return _run_exit(cmd)

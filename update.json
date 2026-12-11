@@ -4,7 +4,8 @@
   "latest": "",
   "versions": {},
   "imports": [
-    "dialog"
+    "dialog_win",
+    "dialog_linux"
   ],
   "verified_targets": []
 }

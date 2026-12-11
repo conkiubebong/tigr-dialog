@@ -1,0 +1,346 @@
+"""File/folder open/save dialogs and message boxes for Windows.
+
+Uses GetOpenFileNameW / GetSaveFileNameW from comdlg32.dll, MessageBoxW from user32.dll, and
+SHBrowseForFolderW / SHGetPathFromIDListW from shell32.dll (folder picker).
+
+Both "/" and "\\" work in paths. On cancel each function returns "" or [].
+
+Import:
+    import dialog_win as dialog   # Windows only
+
+Dependencies:
+    tigr-win32  (win32.text: wide_block, from_block)
+
+Rust/rfd analogy:
+    rfd::FileDialog → open_file, open_files, save_file, open_folder
+    rfd::MessageDialog → message, confirm
+"""
+
+import mem
+from win32.text import wide_block, from_block
+
+# ---------------------------------------------------------------- extern ----
+
+@extern("C", dll="comdlg32.dll")
+def GetOpenFileNameW(ofn: int) -> i32:
+    pass
+
+@extern("C", dll="comdlg32.dll")
+def GetSaveFileNameW(ofn: int) -> i32:
+    pass
+
+@extern("C", dll="user32.dll")
+def MessageBoxW(hwnd: int, text: list[u16], caption: list[u16], utype: u32) -> i32:
+    pass
+
+@extern("C", dll="ole32.dll")
+def CoTaskMemFree(pv: int) -> None:
+    pass
+
+@extern("C", dll="shell32.dll")
+def SHBrowseForFolderW(bi: int) -> int:
+    pass
+
+@extern("C", dll="shell32.dll")
+def SHGetPathFromIDListW(pidl: int, pszPath: int) -> i32:
+    pass
+
+# ---------------------------------------------------------------- constants -
+
+# GetOpenFileName / GetSaveFileName flags
+OFN_OVERWRITEPROMPT:   int = 0x0002
+OFN_FILEMUSTEXIST:     int = 0x1000
+OFN_ALLOWMULTISELECT:  int = 0x0200
+OFN_EXPLORER:          int = 0x80000
+
+# MessageBox type flags
+MB_OK:               int = 0x0000
+MB_OKCANCEL:         int = 0x0001
+MB_YESNO:            int = 0x0004
+MB_ICONINFORMATION:  int = 0x0040
+MB_ICONWARNING:      int = 0x0030
+MB_ICONSTOP:         int = 0x0010
+MB_ICONQUESTION:     int = 0x0020
+
+# MessageBox return values
+IDOK:     int = 1
+IDCANCEL: int = 2
+IDYES:    int = 6
+IDNO:     int = 7
+
+# BrowseForFolder flags
+BIF_RETURNONLYFSDIRS: int = 0x0001
+
+# OPENFILENAMEW size on Windows x64 (includes Vista+ pvReserved/dwReserved/FlagsEx)
+_OFN_SIZE: int = 152
+
+# Buffer length in UTF-16 units; covers deep paths and multiselect lists.
+_BUF_LEN: int = 32768
+
+
+# ---------------------------------------------------------------- helpers ---
+
+def _make_filter(pairs: list[str]) -> int:
+    """Build a double-NUL-terminated UTF-16 filter block; 0 for empty list. Free with mem.free.
+
+    pairs must be alternating display names and patterns:
+        ["Images", "*.png;*.jpg", "All files", "*.*"]
+    →  Images\\0*.png;*.jpg\\0All files\\0*.*\\0\\0
+    """
+    if len(pairs) == 0:
+        return 0
+    # encode_utf16z includes the trailing NUL, so concatenating them gives
+    # single-NUL-separated pairs.  One extra NUL finishes the double termination.
+    units: list[u16] = []
+    for s in pairs:
+        u: list[u16] = s.encode_utf16z()
+        for x in u:
+            units.append(x)
+    units.append(u16(0))
+    n: int = len(units)
+    block: int = mem.alloc(2 * n + 2)
+    for i in range(n):
+        mem.write_u16(block + 2 * i, int(units[i]))
+    mem.write_u16(block + 2 * n, 0)
+    return block
+
+
+def _zero(addr: int, size: int) -> None:
+    """Zero-fill [addr, addr+size)."""
+    i: int = 0
+    while i < size:
+        mem.write_u8(addr + i, 0)
+        i += 1
+
+
+def _write_ofn(ofn: int, filter_block: int, file_buf: int, title_block: int, defext_block: int, flags: int) -> None:
+    """Populate OPENFILENAMEW fields (all others remain zero from _zero)."""
+    # lStructSize at offset 0 (DWORD)
+    mem.write_u32(ofn + 0, 152)
+    # lpstrFilter at offset 24 (LPCWSTR pointer)
+    if filter_block != 0:
+        mem.write_i64(ofn + 24, filter_block)
+    # lpstrFile at offset 48 (LPWSTR pointer)
+    mem.write_i64(ofn + 48, file_buf)
+    # nMaxFile at offset 56 (DWORD)
+    mem.write_u32(ofn + 56, _BUF_LEN)
+    # lpstrTitle at offset 88 (LPCWSTR pointer)
+    if title_block != 0:
+        mem.write_i64(ofn + 88, title_block)
+    # Flags at offset 96 (DWORD)
+    mem.write_u32(ofn + 96, flags)
+    # lpstrDefExt at offset 104 (LPCWSTR pointer)
+    if defext_block != 0:
+        mem.write_i64(ofn + 104, defext_block)
+
+
+# ---------------------------------------------------------------- public API -
+
+def open_file(title: str = "Open", filter: list[str] = []) -> str:
+    """Show an open-file dialog; return the chosen path, or "" on cancel.
+
+    filter pairs alternate display names and patterns:
+        open_file(filter=["Images", "*.png;*.jpg", "All files", "*.*"])
+    """
+    file_buf: int = mem.alloc(2 * _BUF_LEN)
+    _zero(file_buf, 2 * _BUF_LEN)
+    title_block: int = 0
+    filter_block: int = 0
+    if title != "":
+        title_block = wide_block(title)
+    filter_block = _make_filter(filter)
+
+    ofn: int = mem.alloc(_OFN_SIZE)
+    _zero(ofn, _OFN_SIZE)
+    _write_ofn(ofn, filter_block, file_buf, title_block, 0, OFN_EXPLORER | OFN_FILEMUSTEXIST)
+    ok: i32 = GetOpenFileNameW(ofn)
+
+    mem.free(ofn)
+    if title_block != 0:
+        mem.free(title_block)
+    if filter_block != 0:
+        mem.free(filter_block)
+
+    path: str = ""
+    if int(ok) != 0:
+        path = from_block(file_buf, _BUF_LEN)
+    mem.free(file_buf)
+    return path
+
+
+def open_files(title: str = "Open", filter: list[str] = []) -> list[str]:
+    """Show a multiselect open-file dialog; return selected paths, or [] on cancel."""
+    file_buf: int = mem.alloc(2 * _BUF_LEN)
+    _zero(file_buf, 2 * _BUF_LEN)
+    title_block: int = 0
+    filter_block: int = 0
+    if title != "":
+        title_block = wide_block(title)
+    filter_block = _make_filter(filter)
+
+    ofn: int = mem.alloc(_OFN_SIZE)
+    _zero(ofn, _OFN_SIZE)
+    _write_ofn(ofn, filter_block, file_buf, title_block, 0,
+               OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_ALLOWMULTISELECT)
+    ok: i32 = GetOpenFileNameW(ofn)
+
+    mem.free(ofn)
+    if title_block != 0:
+        mem.free(title_block)
+    if filter_block != 0:
+        mem.free(filter_block)
+
+    result: list[str] = []
+    if int(ok) != 0:
+        # Find end of first NUL-terminated segment.
+        pos: int = 0
+        while mem.read_u16(file_buf + 2 * pos) != 0:
+            pos += 1
+        # Is the byte after the first NUL also NUL?  If so, single selection.
+        if mem.read_u16(file_buf + 2 * (pos + 1)) == 0:
+            result.append(from_block(file_buf, _BUF_LEN))
+        else:
+            # Multiple: first segment = directory, rest = file names.
+            dir_part: str = from_block(file_buf, pos)
+            sep: str = "\\"
+            if len(dir_part) > 0:
+                last_ch: str = dir_part[len(dir_part) - 1]
+                if last_ch == "\\" or last_ch == "/":
+                    sep = ""
+            read_pos: int = pos + 1
+            more: bool = True
+            while more:
+                name_start: int = read_pos
+                while mem.read_u16(file_buf + 2 * read_pos) != 0:
+                    read_pos += 1
+                if read_pos == name_start:
+                    more = False
+                else:
+                    name: str = from_block(file_buf + 2 * name_start, read_pos - name_start)
+                    result.append(dir_part + sep + name)
+                    read_pos += 1
+    mem.free(file_buf)
+    return result
+
+
+def save_file(title: str = "Save", default_ext: str = "", filter: list[str] = []) -> str:
+    """Show a save-file dialog; return the chosen path, or "" on cancel.
+
+    default_ext is the extension appended when the user omits one, e.g. "txt".
+    """
+    file_buf: int = mem.alloc(2 * _BUF_LEN)
+    _zero(file_buf, 2 * _BUF_LEN)
+    title_block: int = 0
+    filter_block: int = 0
+    defext_block: int = 0
+    if title != "":
+        title_block = wide_block(title)
+    filter_block = _make_filter(filter)
+    if default_ext != "":
+        defext_block = wide_block(default_ext)
+
+    ofn: int = mem.alloc(_OFN_SIZE)
+    _zero(ofn, _OFN_SIZE)
+    _write_ofn(ofn, filter_block, file_buf, title_block, defext_block,
+               OFN_EXPLORER | OFN_OVERWRITEPROMPT)
+    ok: i32 = GetSaveFileNameW(ofn)
+
+    mem.free(ofn)
+    if title_block != 0:
+        mem.free(title_block)
+    if filter_block != 0:
+        mem.free(filter_block)
+    if defext_block != 0:
+        mem.free(defext_block)
+
+    path: str = ""
+    if int(ok) != 0:
+        path = from_block(file_buf, _BUF_LEN)
+    mem.free(file_buf)
+    return path
+
+
+def open_folder(title: str = "Select Folder") -> str:
+    """Show a classic folder-browse dialog (SHBrowseForFolderW); return the path or "".
+
+    Shows the shell tree-view picker.  For a modern resizable dialog the caller
+    should call CoInitialize before this function and CoUninitialize after.
+    """
+    title_block: int = 0
+    if title != "":
+        title_block = wide_block(title)
+
+    # pszDisplayName buffer (MAX_PATH wide chars)
+    display_buf: int = mem.alloc(2 * 260)
+    _zero(display_buf, 2 * 260)
+
+    # BROWSEINFOW (64 bytes on x64):
+    #   offset  0: HWND hwndOwner (8)
+    #   offset  8: PCIDLIST_ABSOLUTE pidlRoot (8)
+    #   offset 16: LPWSTR pszDisplayName (8)
+    #   offset 24: LPCWSTR lpszTitle (8)
+    #   offset 32: UINT ulFlags (4) + 4 padding
+    #   offset 40: BFFCALLBACK lpfn (8)
+    #   offset 48: LPARAM lParam (8)
+    #   offset 56: int iImage (4) + 4 padding
+    bi: int = mem.alloc(64)
+    _zero(bi, 64)
+    mem.write_i64(bi + 16, display_buf)
+    if title_block != 0:
+        mem.write_i64(bi + 24, title_block)
+    mem.write_u32(bi + 32, BIF_RETURNONLYFSDIRS)
+
+    pidl: int = SHBrowseForFolderW(bi)
+    mem.free(bi)
+    if title_block != 0:
+        mem.free(title_block)
+    mem.free(display_buf)
+
+    path: str = ""
+    if pidl != 0:
+        path_buf: int = mem.alloc(2 * _BUF_LEN)
+        _zero(path_buf, 2 * _BUF_LEN)
+        ok: i32 = SHGetPathFromIDListW(pidl, path_buf)
+        if int(ok) != 0:
+            path = from_block(path_buf, _BUF_LEN)
+        CoTaskMemFree(pidl)
+        mem.free(path_buf)
+    return path
+
+
+def message(title: str, text: str, level: str = "info") -> str:
+    """Show a message box; return "ok", "yes", "no", or "cancel".
+
+    level:
+        "info"     → MB_OK + information icon
+        "warning"  → MB_OK + warning icon
+        "error"    → MB_OK + stop icon
+        "question" → MB_YESNO + question icon
+    """
+    utype: int = MB_OK
+    icon: int = MB_ICONINFORMATION
+    if level == "warning":
+        icon = MB_ICONWARNING
+    elif level == "error":
+        icon = MB_ICONSTOP
+    elif level == "question":
+        icon = MB_ICONQUESTION
+        utype = MB_YESNO
+    t: list[u16] = title.encode_utf16z()
+    m: list[u16] = text.encode_utf16z()
+    r: int = int(MessageBoxW(0, m, t, u32(utype | icon)))
+    if r == IDOK:
+        return "ok"
+    elif r == IDYES:
+        return "yes"
+    elif r == IDNO:
+        return "no"
+    return "cancel"
+
+
+def confirm(title: str, text: str) -> bool:
+    """Show an OK / Cancel dialog; return True when the user clicks OK."""
+    t: list[u16] = title.encode_utf16z()
+    m: list[u16] = text.encode_utf16z()
+    r: int = int(MessageBoxW(0, m, t, u32(MB_OKCANCEL | MB_ICONQUESTION)))
+    return r == IDOK
