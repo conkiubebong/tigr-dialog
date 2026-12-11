@@ -13,8 +13,7 @@
     }
   },
   "imports": [
-    "dialog_win",
-    "dialog_linux"
+    "dialog"
   ],
   "verified_targets": [
     "windows-x64"

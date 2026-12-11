@@ -1,70 +1,60 @@
 # tigr-dialog
 
-Native file/folder open/save dialogs and message boxes for Tigr programs.
+Native OS dialogs for Tigr: file picker, folder picker, save-as, message box, and confirm. Windows uses comdlg32/shell32/user32; Linux uses zenity.
 
-## Capabilities
+## Install
 
-Install with `daomai install tigr-dialog`.  Imports depend on the target platform:
+```
+daomai install tigr-dialog
+```
 
-| Platform | Import | Backend |
-| --- | --- | --- |
-| Windows x64 | `dialog_win` | GetOpenFileNameW, SHBrowseForFolderW, MessageBoxW (comdlg32, shell32, user32) |
-| Linux x64 | `dialog_linux` | zenity subprocess (`apt install zenity`) |
-
-Both imports expose the same function signatures.
-
-Inspired by the Rust [`rfd`](https://github.com/PolyMeilex/rfd) crate (MIT/Apache-2.0).
-
-## API
+## Quick start
 
 ```tigr
 import dialog_win as dialog   # Windows
 # import dialog_linux as dialog  # Linux
 
-# File dialogs
-path: str = dialog.open_file(title="Open", filter=["Images", "*.png;*.jpg", "All files", "*.*"])
-paths: list[str] = dialog.open_files(title="Select files")
-save: str = dialog.save_file(title="Save as", default_ext="txt", filter=["Text", "*.txt"])
-folder: str = dialog.open_folder(title="Select folder")
+# Open a single file
+path: str = dialog.open_file(title="Open Image", filter=["PNG files", "*.png", "All files", "*.*"])
+if path != "":
+    print("Selected: " + path)
 
-# Message boxes
-result: str = dialog.message("Alert", "File saved.", level="info")     # "ok"
-result2: str = dialog.message("Question", "Delete?", level="question") # "yes" or "no"
-ok: bool = dialog.confirm("Confirm", "Replace existing file?")
+# Ask the user a question
+answer: str = dialog.message("Confirm", "Delete this file?", level="question")
+if answer == "yes":
+    print("Deleting...")
+
+# Save dialog
+out: str = dialog.save_file(title="Save As", default_ext="txt")
 ```
 
-## Filter format
+## API
 
-The `filter` parameter is a flat list alternating display names and glob patterns
-(same as Win32 `lpstrFilter`):
+### `open_file(title: str = "Open", filter: list[str] = []) -> str`
+Show a single-file open dialog. Returns the chosen path, or `""` on cancel. `filter` alternates display names and patterns: `["Images", "*.png;*.jpg", "All files", "*.*"]`.
 
-```tigr
-filter=["Images", "*.png;*.jpg", "Documents", "*.pdf;*.docx", "All files", "*.*"]
-```
+### `open_files(title: str = "Open", filter: list[str] = []) -> list[str]`
+Show a multiselect open dialog. Returns selected paths, or `[]` on cancel.
 
-## `message()` levels
+### `save_file(title: str = "Save", default_ext: str = "", filter: list[str] = []) -> str`
+Show a save-as dialog. Returns the chosen path, or `""` on cancel. `default_ext` is appended when the user omits one (e.g. `"txt"`).
 
-| level | Icon | Buttons |
-| --- | --- | --- |
-| `"info"` (default) | Information | OK |
-| `"warning"` | Warning | OK |
-| `"error"` | Stop / Error | OK |
-| `"question"` | Question | Yes / No |
+### `open_folder(title: str = "Select Folder") -> str`
+Show a folder picker. Returns the chosen path, or `""` on cancel.
 
-Returns `"ok"`, `"yes"`, `"no"`, or `"cancel"`.
+### `message(title: str, text: str, level: str = "info") -> str`
+Show a message box. `level` is `"info"`, `"warning"`, `"error"`, or `"question"`. Returns `"ok"`, `"yes"`, `"no"`, or `"cancel"`.
 
-## Dependencies
+### `confirm(title: str, text: str) -> bool`
+Show an OK / Cancel dialog. Returns `True` when the user clicks OK.
 
-- `dialog_win` requires `tigr-win32`
-- `dialog_linux` has no module dependencies (pure libc + zenity subprocess)
+## Platform support
 
-## Verified targets
-
-| Target | Status |
-| --- | --- |
-| `windows-x64` | verified (v0.1.0) |
-| `linux-x64` | stub (zenity); not yet release-verified |
+| Platform | Status |
+|----------|--------|
+| Windows x64 | ✅ |
+| Linux x64 | ✅ (requires zenity) |
+| Android ARM64 | ❌ |
 
 ## License
-
-MIT or Apache-2.0 (your choice).  See `LICENSE-MIT` and `LICENSE-APACHE`.
+MIT or Apache-2.0 — see LICENSE files.

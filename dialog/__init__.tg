@@ -1,0 +1,6 @@
+"""File/folder dialogs and message boxes for Windows and Linux.
+
+Import the platform-specific backend:
+    import dialog_win    # Windows x64
+    import dialog_linux  # Linux x64
+"""
