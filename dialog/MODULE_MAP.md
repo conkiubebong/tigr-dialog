@@ -27,13 +27,17 @@ level for `message()`: "info" (default), "warning", "error", "question"
 
 ## Source ownership
 
+Paths are relative to the repository root.
+
 | File | Responsibility |
 | --- | --- |
 | `dialog_win.tg` | Windows implementation (comdlg32, user32, shell32, ole32) |
 | `dialog_linux.tg` | Linux stub via zenity subprocess |
+| `dialog/__init__.tg` | Main folder entry; documentation only, re-exports nothing |
+| `dialog/docs/` | User documentation |
 | `tests/test_dialog.tg` | Struct-layout and auto-close MessageBox tests (Windows) |
 
 ## Dependencies
 
 - `dialog_win` requires `tigr-win32` (`win32.text`: wide_block, from_block)
-- `dialog_linux` has no module dependencies (uses libc.so.6 directly)
+- `dialog_linux` imports `posix_const` from `tigr-posix` (not declared in `update.json`) and calls libc.so.6 directly
