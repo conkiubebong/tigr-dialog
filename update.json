@@ -1,7 +1,7 @@
 {
   "name": "tigr_dialog",
   "description": "Native file/folder open/save dialogs and message boxes for Tigr programs.",
-  "latest": "v0.1.0",
+  "latest": "v0.2.0",
   "versions": {
     "v0.1.0": {
       "url": "https://github.com/conkiubebong/tigr-dialog/releases/download/v0.1.0/tigr-dialog-v0.1.0.zip",
@@ -9,6 +9,15 @@
       "date": "2026-12-12",
       "dependencies": {
         "tigr-win32": "v0.1.0"
+      }
+    },
+    "v0.2.0": {
+      "url": "https://github.com/conkiubebong/tigr_dialog/releases/download/v0.2.0/tigr_dialog-v0.2.0.zip",
+      "sha256": "6e62c13d3701cb3c9d9a43f2b7f98fe7ff0d998095389f959db48cc1c1f47da0",
+      "date": "2026-12-15",
+      "dependencies": {
+        "tigr_posix": "v0.1.0",
+        "tigr_win32": "v0.2.0"
       }
     }
   },
