@@ -2,7 +2,7 @@
 
 ## Capabilities
 
-Distribution `tigr-dialog` exposes two platform imports with identical public APIs.
+Distribution `tigr_dialog` exposes two platform imports with identical public APIs.
 
 | Import | Platform | Capabilities |
 | --- | --- | --- |
@@ -39,5 +39,5 @@ Paths are relative to the repository root.
 
 ## Dependencies
 
-- `dialog_win` requires `tigr-win32` (`win32.text`: wide_block, from_block)
-- `dialog_linux` imports `posix_const` from `tigr-posix` (not declared in `update.json`) and calls libc.so.6 directly
+- `dialog_win` requires `tigr_win32` (`win32.text`: wide_block, from_block)
+- `dialog_linux` imports `posix_const` from `tigr_posix` (not declared in `update.json`) and calls libc.so.6 directly

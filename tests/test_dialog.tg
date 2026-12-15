@@ -1,4 +1,4 @@
-"""Tests for tigr-dialog (Windows).
+"""Tests for tigr_dialog (Windows).
 
 Non-interactive checks run without user input (struct layout, filter builder,
 MessageBoxTimeoutW with a 1-second auto-close).  The file/folder dialog checks
@@ -87,23 +87,23 @@ def test_filter_two_pairs() -> None:
 # ---------------------------------------------------------------- MessageBox (auto-close 1 s) ---
 
 def test_message_info() -> None:
-    r: int = _mb_timeout("tigr-dialog test", "info level (auto-close)", MB_OK | MB_ICONINFORMATION, 1000)
+    r: int = _mb_timeout("tigr_dialog test", "info level (auto-close)", MB_OK | MB_ICONINFORMATION, 1000)
     # IDOK(1) on timeout(32000); both are acceptable
     check(r == IDOK or r == 32000, "message: info auto-closes")
 
 
 def test_message_warning() -> None:
-    r: int = _mb_timeout("tigr-dialog test", "warning level (auto-close)", MB_OK | MB_ICONWARNING, 1000)
+    r: int = _mb_timeout("tigr_dialog test", "warning level (auto-close)", MB_OK | MB_ICONWARNING, 1000)
     check(r == IDOK or r == 32000, "message: warning auto-closes")
 
 
 def test_message_error() -> None:
-    r: int = _mb_timeout("tigr-dialog test", "error level (auto-close)", MB_OK | MB_ICONSTOP, 1000)
+    r: int = _mb_timeout("tigr_dialog test", "error level (auto-close)", MB_OK | MB_ICONSTOP, 1000)
     check(r == IDOK or r == 32000, "message: error auto-closes")
 
 
 def test_message_question_yesno() -> None:
-    r: int = _mb_timeout("tigr-dialog test", "question (auto-close)", MB_YESNO | MB_ICONQUESTION, 1000)
+    r: int = _mb_timeout("tigr_dialog test", "question (auto-close)", MB_YESNO | MB_ICONQUESTION, 1000)
     # Timeout on YESNO returns 32000; no click = neither yes nor no
     check(r == IDYES or r == IDNO or r == 32000, "message: question dialog shows")
 

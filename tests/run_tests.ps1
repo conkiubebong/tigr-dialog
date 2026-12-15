@@ -1,7 +1,7 @@
-# Build and run the tigr-dialog tests (Windows x64).
+# Build and run the tigr_dialog tests (Windows x64).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_tests.ps1 [-Compiler daomai.exe] [-Out out]
 param(
-    [string]$Compiler = 'e:\github\Tigr\work\release\v0.2.4\payload\daomai.exe',
+    [string]$Compiler = $(if ($env:DAOMAI) { $env:DAOMAI } else { 'daomai' }),
     [string]$Out = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -10,12 +10,12 @@ if ($Out -eq '') { $Out = Join-Path $root 'out' }
 New-Item -ItemType Directory -Force $Out | Out-Null
 Set-Location $root
 
-# Resolve modules: tigr-win32 must be installed or available via --path.
-# If the caller has run `daomai install tigr-win32` in this directory the
+# Resolve modules: tigr_win32 must be installed or available via --path.
+# If the caller has run `daomai install tigr_win32` in this directory the
 # modules/ folder is already present; otherwise fall back to the sibling repo.
 $win32Path = ''
 if (-not (Test-Path (Join-Path $root 'modules\win32'))) {
-    $candidate = 'e:\github\tigr-win32'
+    $candidate = 'e:\github\tigr_win32'
     if (Test-Path $candidate) {
         $win32Path = "--path $candidate"
     }

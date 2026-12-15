@@ -11,15 +11,15 @@ There is no backend for other platforms.
 
 ## Requirements
 
-**Windows:** `dialog_win` uses `tigr-win32`, which `daomai install tigr-dialog` installs as a dependency.
+**Windows:** `dialog_win` uses `tigr_win32`, which `daomai install tigr_dialog` installs as a dependency.
 
 **Linux:** two things are needed.
 
 1. `zenity` on the `PATH` (`apt install zenity` on Debian and Ubuntu).
-2. The `posix_const` module from `tigr-posix`. It is **not** installed with `tigr-dialog`, and `tigr-posix` has no published release yet. Clone it and add it to the search path:
+2. The `posix_const` module from `tigr_posix`. It is **not** installed with `tigr_dialog`, and `tigr_posix` has no published release yet. Clone it and add it to the search path:
 
 ```text
-daomai build app.tg --path path/to/tigr-posix -o app
+daomai build app.tg --path path/to/tigr_posix -o app
 ```
 
 ## Differences
@@ -33,7 +33,7 @@ daomai build app.tg --path path/to/tigr-posix -o app
 
 ## Troubleshooting
 
-**`module posix_const not found` when building on Linux.** Add `tigr-posix` to the search path, see [Requirements](#requirements).
+**`module posix_const not found` when building on Linux.** Add `tigr_posix` to the search path, see [Requirements](#requirements).
 
 **Linux: no window appears and every call returns at once.** `zenity` is missing or cannot open a display. No error is raised: the file functions return `""` or `[]`, `confirm` returns `False`, a `"question"` message returns `"no"`, and the other message levels still return `"ok"`. Check that this works in the same session:
 

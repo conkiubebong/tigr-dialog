@@ -1,11 +1,11 @@
-# tigr-dialog
+# tigr_dialog
 
 Native dialogs for Tigr: open one or many files, save, pick a folder, message boxes and confirmations. Windows uses the system dialogs; Linux uses `zenity`.
 
 ## Install
 
 ```
-daomai install tigr-dialog
+daomai install tigr_dialog
 ```
 
 ## Quick start
@@ -26,6 +26,6 @@ main()
 | Import | Platform | Documentation |
 |---|---|---|
 | `dialog_win` | Windows x64 (verified target) | [File dialogs](dialog/docs/file-dialogs.md), [message boxes](dialog/docs/messages.md) |
-| `dialog_linux` | Linux x64, needs `zenity` and `tigr-posix` | [Platforms](dialog/docs/platforms.md) |
+| `dialog_linux` | Linux x64, needs `zenity` and `tigr_posix` | [Platforms](dialog/docs/platforms.md) |
 
 Full index: [dialog/docs/README.md](dialog/docs/README.md). Licence: MIT or Apache-2.0.

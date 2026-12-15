@@ -1,4 +1,4 @@
-# tigr-dialog documentation
+# tigr_dialog documentation
 
 Native file, folder and message dialogs for Tigr programs.
 
@@ -21,7 +21,7 @@ Import it under one name so the rest of the program reads the same on both:
 import dialog_win as dialog    # on Linux: import dialog_linux as dialog
 
 def main() -> None:
-    dialog.message("tigr-dialog", "Hello")
+    dialog.message("tigr_dialog", "Hello")
 
 main()
 ```

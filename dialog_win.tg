@@ -9,7 +9,7 @@ Import:
     import dialog_win as dialog   # Windows only
 
 Dependencies:
-    tigr-win32  (win32.text: wide_block, from_block)
+    tigr_win32  (win32.text: wide_block, from_block)
 
 Rust/rfd analogy:
     rfd::FileDialog → open_file, open_files, save_file, open_folder

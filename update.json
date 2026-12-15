@@ -1,5 +1,5 @@
 {
-  "name": "tigr-dialog",
+  "name": "tigr_dialog",
   "description": "Native file/folder open/save dialogs and message boxes for Tigr programs.",
   "latest": "v0.1.0",
   "versions": {
@@ -13,6 +13,7 @@
     }
   },
   "imports": [
+    "dialog",
     "dialog_win",
     "dialog_linux"
   ],
